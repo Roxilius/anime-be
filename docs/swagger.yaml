@@ -1,0 +1,188 @@
+basePath: /
+definitions:
+  handler.AnimeMeta:
+    properties:
+      cached:
+        type: boolean
+      pagination: {}
+      source:
+        example: otakudesu
+        type: string
+      stale:
+        type: boolean
+    type: object
+  handler.HealthResponse:
+    properties:
+      app:
+        example: anime-be
+        type: string
+      checks:
+        additionalProperties:
+          type: string
+        type: object
+      status:
+        example: ok
+        type: string
+      time:
+        type: string
+    type: object
+  handler.SourceEndpoint:
+    properties:
+      path:
+        example: /api/v1/anime/anime/:slug
+        type: string
+      query:
+        example:
+        - page
+        items:
+          type: string
+        type: array
+      source:
+        example: otakudesu
+        type: string
+      ttl_seconds:
+        example: 1800
+        type: integer
+    type: object
+  response.Body:
+    properties:
+      data: {}
+      message:
+        type: string
+      meta: {}
+      success:
+        type: boolean
+    type: object
+info:
+  contact: {}
+  description: 'API proxy anime untuk frontend Next.js. Semua endpoint /api/v1/anime/*
+    meneruskan ke Sanka Vollerei Anime API (/anime/*) dengan whitelist endpoint, cache,
+    dan rate limit. Daftar endpoint: GET /api/v1/anime/sources.'
+  title: Anime Be API
+  version: "1.0"
+paths:
+  /api/v1/anime/{endpoint}:
+    get:
+      description: |-
+        Meneruskan GET ke endpoint upstream yang sama: /api/v1/anime/{endpoint} -> upstream /anime/{endpoint}.
+        Hanya endpoint dari katalog yang dilayani (lihat GET /api/v1/anime/sources); query di luar whitelist dibuang.
+        `data` adalah data upstream apa adanya; `meta` berisi source, cached, stale, dan pagination (jika ada).
+      parameters:
+      - description: Path endpoint, mis. home, anime/one-piece-sub-indo, samehadaku/home
+        in: path
+        name: endpoint
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Body'
+            - properties:
+                meta:
+                  $ref: '#/definitions/handler.AnimeMeta'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Body'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.Body'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/response.Body'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/response.Body'
+      summary: Proxy endpoint anime
+      tags:
+      - anime
+  /api/v1/anime/sources:
+    get:
+      description: 'Katalog semua endpoint yang di-proxy: sumber, path (sintaks :param),
+        query yang diizinkan, dan TTL cache.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Body'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/handler.SourceEndpoint'
+                  type: array
+              type: object
+      summary: Daftar endpoint anime
+      tags:
+      - anime
+  /api/v1/ping:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Body'
+            - properties:
+                data:
+                  additionalProperties:
+                    type: string
+                  type: object
+              type: object
+      summary: Test endpoint
+      tags:
+      - health
+  /health:
+    get:
+      description: Mengecek proses aplikasi hidup. Tidak mengecek dependency.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Body'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.HealthResponse'
+              type: object
+      summary: Liveness probe
+      tags:
+      - health
+  /ready:
+    get:
+      description: Melaporkan status circuit breaker upstream tanpa memanggil upstream.
+        "cooldown" tidak membuat ready gagal, karena response cache masih bisa dilayani.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Body'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.HealthResponse'
+              type: object
+      summary: Readiness probe
+      tags:
+      - health
+swagger: "2.0"
